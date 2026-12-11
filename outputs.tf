@@ -14,8 +14,18 @@ output "certificate_arn" {
 }
 
 output "certificate_arn_us_east_1" {
-  value       = aws_acm_certificate.us-east-1.arn
-  description = "Certificate ARN in us-east-1 region"
+  value       = one(aws_acm_certificate.us-east-1[*].arn)
+  description = "Certificate ARN in us-east-1 region. Null if `create_us_east_1_certificate` is false"
+}
+
+output "lb_arn" {
+  value       = aws_lb.default.arn
+  description = "ARN of the load balancer"
+}
+
+output "lb_arn_suffix" {
+  value       = aws_lb.default.arn_suffix
+  description = "ARN suffix of the load balancer, for use with CloudWatch metrics"
 }
 
 output "lb_dns_name" {

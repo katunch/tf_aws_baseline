@@ -141,10 +141,16 @@ resource "aws_acm_certificate" "default" {
 }
 
 resource "aws_acm_certificate" "us-east-1" {
+  count                     = var.create_us_east_1_certificate ? 1 : 0
   provider                  = aws.us-east-1
   domain_name               = var.hosted_zone_name
   subject_alternative_names = ["*.${var.hosted_zone_name}"]
   validation_method         = "DNS"
+}
+
+moved {
+  from = aws_acm_certificate.us-east-1
+  to   = aws_acm_certificate.us-east-1[0]
 }
 
 resource "aws_route53_record" "acm_validation" {
@@ -166,13 +172,13 @@ resource "aws_route53_record" "acm_validation" {
 
 resource "aws_route53_record" "acm_validation-us-east-1" {
   provider = aws.us-east-1
-  for_each = {
-    for record in aws_acm_certificate.us-east-1.domain_validation_options : record.domain_name => {
+  for_each = var.create_us_east_1_certificate ? {
+    for record in aws_acm_certificate.us-east-1[0].domain_validation_options : record.domain_name => {
       name   = record.resource_record_name
       record = record.resource_record_value
       type   = record.resource_record_type
     }
-  }
+  } : {}
   allow_overwrite = true
   zone_id         = data.aws_route53_zone.default.zone_id
   name            = each.value.name
@@ -187,9 +193,15 @@ resource "aws_acm_certificate_validation" "dev" {
   validation_record_fqdns = [for record in aws_route53_record.acm_validation : record.fqdn]
 }
 resource "aws_acm_certificate_validation" "dev-us-east-1" {
+  count                   = var.create_us_east_1_certificate ? 1 : 0
   provider                = aws.us-east-1
-  certificate_arn         = aws_acm_certificate.us-east-1.arn
+  certificate_arn         = aws_acm_certificate.us-east-1[0].arn
   validation_record_fqdns = [for record in aws_route53_record.acm_validation-us-east-1 : record.fqdn]
+}
+
+moved {
+  from = aws_acm_certificate_validation.dev-us-east-1
+  to   = aws_acm_certificate_validation.dev-us-east-1[0]
 }
 
 ## Application Load Balancer
@@ -234,6 +246,26 @@ resource "aws_lb" "default" {
   drop_invalid_header_fields = true
   tags = {
     Terraform-Project = "baseline"
+  }
+
+  # The block count depends only on the flags, never on the bucket name:
+  # the bucket may be created in the same apply and be unknown at plan time.
+  dynamic "access_logs" {
+    for_each = var.lb_access_logs_enabled ? [1] : []
+    content {
+      bucket  = var.lb_logs_bucket
+      prefix  = var.lb_access_logs_prefix
+      enabled = true
+    }
+  }
+
+  dynamic "connection_logs" {
+    for_each = var.lb_connection_logs_enabled ? [1] : []
+    content {
+      bucket  = var.lb_logs_bucket
+      prefix  = var.lb_connection_logs_prefix
+      enabled = true
+    }
   }
 }
 
